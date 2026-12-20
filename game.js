@@ -4,7 +4,8 @@
   // =========================================================
   // Constants & Tile Definitions (Block sandbox)
   // =========================================================
-  const WORLD_W = 180;
+  const OLD_WORLD_W = 180;
+  const WORLD_W = 270;
   const WORLD_H = 92;
   const TILE_SIZE = 32;
   const SAVE_KEY = 'chibi_block_adventure_dev_save_v1';
@@ -478,7 +479,7 @@
   // =========================================================
   let world = [];
   let lightMap = [];
-  let spawnX = Math.floor(WORLD_W / 2);
+  let spawnX = Math.floor(OLD_WORLD_W / 2);
   let spawnY = 26;
   let totalChests = 0;
   let openedChests = 0;
@@ -576,6 +577,163 @@
   // =========================================================
   // World Generation
   // =========================================================
+  // =========================================================
+  // Eastern expansion: rocky mountain, temple ruins, glowing dungeon
+  // Existing blocks only. Appended to the right so every old coordinate
+  // (house, village, player buildings) keeps its exact position.
+  // =========================================================
+  function expansionRandom(x, y, salt = 0) {
+    let n = (x * 374761393 + y * 668265263 + salt * 2246822519) >>> 0;
+    n = (n ^ (n >> 13)) >>> 0;
+    n = Math.imul(n, 1274126177) >>> 0;
+    return ((n ^ (n >> 16)) >>> 0) / 4294967296;
+  }
+
+  function expansionSurfaceY(x, seamY) {
+    const lerp = (a, b, t) => Math.round(a + (b - a) * Math.max(0, Math.min(1, t)));
+    if (x < 192) return lerp(seamY, 28, (x - OLD_WORLD_W) / 12);
+    if (x < 208) return lerp(28, 15, (x - 192) / 16);          // rocky mountain up
+    if (x < 219) return lerp(15, 24, (x - 208) / 11);          // down to temple plateau
+    if (x < 249) return 24;                                    // temple ruins plateau
+    return lerp(24, 28, (x - 249) / 20);
+  }
+
+  function generateEasternExpansion() {
+    if (!Array.isArray(world) || world.length !== WORLD_H) return;
+    // Blend from the old world's right-edge surface, ignoring tall builds.
+    let seamY = 28;
+    for (let y = 18; y < WORLD_H - 2; y++) {
+      if (world[y] && TILE_INFO[world[y][OLD_WORLD_W - 1]]?.solid) { seamY = Math.max(22, Math.min(32, y)); break; }
+    }
+    const set = (x, y, tile) => {
+      if (x >= OLD_WORLD_W && x < WORLD_W && y >= 1 && y < WORLD_H - 1) world[y][x] = tile;
+    };
+    const rect = (x0, y0, x1, y1, tile) => {
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, tile);
+    };
+    const carve = (x0, y0, x1, y1) => rect(x0, y0, x1, y1, T.AIR);
+
+    // Base terrain for the appended land.
+    for (let x = OLD_WORLD_W; x < WORLD_W; x++) {
+      const sy = expansionSurfaceY(x, seamY);
+      for (let y = 1; y < WORLD_H - 1; y++) {
+        if (y < sy) world[y][x] = T.AIR;
+        else if (y === sy) {
+          if (x >= 219 && x < 249) world[y][x] = T.STONE_BRICK;       // temple floor
+          else if (x >= 192 && x < 219) world[y][x] = expansionRandom(x, y, 1) < 0.18 ? T.GRASS : T.STONE;
+          else if (x >= 186 && x < 192) world[y][x] = T.SAND;         // path to the mountain
+          else world[y][x] = T.GRASS;
+        } else if (y < sy + 4 && x < 192) world[y][x] = T.DIRT;
+        else world[y][x] = T.STONE;
+      }
+      world[WORLD_H - 1][x] = T.BEDROCK;
+    }
+
+    // Ore gradient: farther right and deeper = rarer and denser.
+    for (let y = 30; y < WORLD_H - 2; y++) {
+      for (let x = OLD_WORLD_W; x < WORLD_W - 1; x++) {
+        if (world[y][x] !== T.STONE && world[y][x] !== T.DIRT) continue;
+        const progress = (x - OLD_WORLD_W) / (WORLD_W - OLD_WORLD_W - 1);
+        const depth = (y - 30) / (WORLD_H - 32);
+        const richness = progress * 0.65 + depth * 0.55;
+        const r = expansionRandom(x, y, 7);
+        if (r > 0.022 + richness * 0.055) continue;
+        const pick = expansionRandom(x, y, 8);
+        if (richness > 0.95 && pick < 0.30) world[y][x] = T.DIAMOND_ORE;
+        else if (richness > 0.82 && pick < 0.45) world[y][x] = T.RUBY_ORE;
+        else if (richness > 0.70 && pick < 0.55) world[y][x] = T.EMERALD_ORE;
+        else if (richness > 0.52 && pick < 0.62) world[y][x] = T.GOLD_ORE;
+        else if (richness > 0.36 && pick < 0.68) world[y][x] = T.SILVER_ORE;
+        else if (pick < 0.72) world[y][x] = T.IRON_ORE;
+        else if (pick < 0.88) world[y][x] = T.COPPER_ORE;
+        else world[y][x] = T.COAL_ORE;
+      }
+    }
+
+    // Path markers, flowers and a few trees before the mountain.
+    for (const x of [183, 189]) { set(x, 27, T.WOOD); set(x, 26, T.TORCH); }
+    for (let x = 181; x < 192; x++) {
+      const sy = expansionSurfaceY(x, seamY);
+      const r = expansionRandom(x, sy, 3);
+      if (r < 0.18) set(x, sy - 1, T.FLOWER);
+      else if (r < 0.28) set(x, sy - 1, T.SUNFLOWER);
+    }
+    for (const x of [184, 255, 263]) {
+      const sy = expansionSurfaceY(x, seamY);
+      for (let i = 1; i <= 4; i++) set(x, sy - i, T.WOOD);
+      for (let dy = -6; dy <= -4; dy++) for (let dx = -2; dx <= 2; dx++) {
+        if (Math.abs(dx) === 2 && dy === -6) continue;
+        if (world[sy + dy][x + dx] === T.AIR) set(x + dx, sy + dy, T.LEAVES);
+      }
+    }
+    // Mountain details: exposed gems, torches and a small cave mouth.
+    for (const [x, y, tile] of [[200, 19, T.CRYSTAL], [205, 15, T.GOLD_ORE], [207, 14, T.TORCH], [212, 18, T.CRYSTAL], [215, 21, T.TORCH]]) set(x, y, tile);
+    carve(213, 20, 216, 23);
+    rect(213, 24, 216, 24, T.STONE);
+    set(214, 23, T.MUSHROOM); set(216, 23, T.TORCH);
+
+    // Temple ruins: broken pillars, lintels and a treasure chest.
+    for (const [x, h] of [[221, 6], [226, 8], [240, 7], [245, 5]]) {
+      for (let i = 1; i <= h; i++) set(x, 24 - i, T.STONE_BRICK);
+      set(x, 24 - h - 1, T.BRICK);
+    }
+    rect(220, 15, 228, 15, T.BRICK);
+    rect(239, 16, 247, 16, T.BRICK);
+    set(223, 23, T.CHEST); set(222, 23, T.TORCH); set(224, 23, T.TORCH);
+    set(243, 23, T.CAMPFIRE); set(246, 23, T.FLOWER);
+    // Entrance arch; the open middle leads down into the dungeon.
+    rect(230, 18, 236, 18, T.BRICK);
+    for (let y = 19; y <= 23; y++) { set(230, y, T.STONE_BRICK); set(236, y, T.STONE_BRICK); }
+    set(233, 17, T.CRYSTAL); set(231, 23, T.TORCH); set(235, 23, T.TORCH);
+
+    // Dungeon rooms. Floors/walls use stone brick; natural parts stay stone.
+    const room = (x0, y0, x1, y1) => {
+      carve(x0, y0, x1, y1);
+      rect(x0 - 1, y1 + 1, x1 + 1, y1 + 1, T.STONE_BRICK);
+      rect(x0 - 1, y0 - 1, x1 + 1, y0 - 1, T.STONE_BRICK);
+      for (let y = y0 - 1; y <= y1 + 1; y++) { set(x0 - 1, y, T.STONE_BRICK); set(x1 + 1, y, T.STONE_BRICK); }
+    };
+    // Entrance shaft with easy platforms (double jump is available).
+    carve(232, 24, 234, 37);
+    for (const [x, y] of [[232, 27], [234, 30], [232, 33], [234, 36]]) set(x, y, T.PLATFORM);
+    set(231, 30, T.TORCH); set(235, 34, T.CRYSTAL);
+
+    room(214, 38, 236, 45);                    // first hall
+    room(232, 50, 250, 57);                    // glowing cavern
+    room(242, 62, 257, 71);                    // deep hall
+    // Stair corridors between rooms.
+    carve(233, 46, 237, 49);
+    for (const [x, y] of [[234, 47], [236, 49]]) set(x, y, T.PLATFORM);
+    carve(244, 58, 248, 61);
+    for (const [x, y] of [[245, 59], [247, 61]]) set(x, y, T.PLATFORM);
+
+    // First hall: checkpoint feel, common ores in the walls.
+    set(216, 45, T.CAMPFIRE); set(218, 45, T.BED); set(234, 45, T.CHEST);
+    for (const x of [215, 221, 227, 233]) set(x, 39, T.TORCH);
+    for (const [x, y, tile] of [[213, 41, T.COPPER_ORE], [213, 43, T.IRON_ORE], [237, 42, T.COPPER_ORE], [220, 46, T.IRON_ORE], [229, 46, T.COAL_ORE]]) set(x, y, tile);
+
+    // Glowing cavern: mushrooms, crystals, a shallow pool, mid-tier ores.
+    rect(238, 57, 244, 57, T.WATER);
+    for (const [x, tile] of [[233, T.MUSHROOM], [235, T.CRYSTAL], [246, T.MUSHROOM], [248, T.CRYSTAL], [249, T.TORCH]]) set(x, 56, tile);
+    set(250, 56, T.CHEST);
+    for (const [x, y, tile] of [[231, 52, T.SILVER_ORE], [231, 55, T.GOLD_ORE], [251, 53, T.GOLD_ORE], [251, 56, T.EMERALD_ORE], [240, 58, T.SILVER_ORE], [247, 58, T.GOLD_ORE]]) set(x, y, tile);
+
+    // Deep hall: rare ores become common; crystal clue marks the secret wall.
+    for (const [x, tile] of [[243, T.CRYSTAL], [246, T.MUSHROOM], [250, T.CRYSTAL], [254, T.TORCH]]) set(x, 70, tile);
+    for (const [x, y, tile] of [[241, 64, T.EMERALD_ORE], [241, 68, T.RUBY_ORE], [248, 72, T.DIAMOND_ORE], [253, 72, T.RUBY_ORE], [256, 72, T.DIAMOND_ORE]]) set(x, y, tile);
+    set(257, 63, T.CRYSTAL);
+
+    // Secret treasure room behind the x=258 wall. Digging through the
+    // crystal-marked stone brick reveals it; no new block type is needed.
+    room(259, 62, 267, 73);
+    for (let y = 62; y <= 73; y++) set(258, y, T.STONE_BRICK);
+    set(258, 64, T.EMERALD_ORE);
+    rect(260, 73, 266, 73, T.GOLD_BLOCK);
+    set(261, 72, T.CHEST); set(263, 72, T.LIFE_CRYSTAL); set(265, 72, T.CHEST);
+    set(260, 71, T.TORCH); set(266, 71, T.TORCH); set(263, 63, T.CRYSTAL);
+    set(259, 72, T.CRYSTAL); set(267, 72, T.MUSHROOM);
+  }
+
   function generateWorld() {
     world = Array.from({ length: WORLD_H }, () => new Uint8Array(WORLD_W));
     lightMap = Array.from({ length: WORLD_H }, () => new Uint8Array(WORLD_W));
@@ -765,6 +923,7 @@
     village = buildVillageInNewWorld();
     villagePending = false;
     villageJustInstalled = false;
+    generateEasternExpansion();
 
     recountChests();
     computeLighting();
@@ -1285,7 +1444,8 @@
     if (!Array.isArray(world) || world.length !== WORLD_H) return false;
     try {
       const data = {
-        v: 4,
+        v: 5,
+        worldWidth: WORLD_W,
         savedAt: Date.now(),
         world: world.map(row => Array.from(row)),
         inv, upgrades, unlockedStations, skinIndex,
@@ -1328,11 +1488,26 @@
       if (!raw) return false;
       const data = JSON.parse(raw);
       if (!data || !Array.isArray(data.world) || data.world.length !== WORLD_H ||
-          data.world.some(row => !Array.isArray(row) || row.length !== WORLD_W)) {
+          data.world.some(row => !Array.isArray(row) || (row.length !== OLD_WORLD_W && row.length !== WORLD_W)) ||
+          data.world.some(row => row.length !== data.world[0].length)) {
         throw new Error('invalid save shape');
       }
-      world = data.world.map(row => Uint8Array.from(row, v =>
-        Number.isFinite(v) ? Math.max(0, Math.min(36, Math.floor(v))) : 0));
+      const savedWidth = data.world[0].length;
+      world = data.world.map(row => {
+        const out = new Uint8Array(WORLD_W);
+        row.forEach((v, i) => { out[i] = Number.isFinite(v) ? Math.max(0, Math.min(36, Math.floor(v))) : 0; });
+        return out;
+      });
+      if (savedWidth === OLD_WORLD_W) {
+        // Keep the pre-expansion save as a one-time backup, then append
+        // the eastern land without moving any existing coordinate.
+        try {
+          if (!localStorage.getItem(SAVE_KEY + '_backup_before_expansion')) {
+            localStorage.setItem(SAVE_KEY + '_backup_before_expansion', raw);
+          }
+        } catch (_) {}
+        generateEasternExpansion();
+      }
       inv = {};
       if (data.inv && typeof data.inv === 'object') {
         Object.entries(data.inv).forEach(([k, v]) => {
@@ -3014,7 +3189,7 @@
         if (!raw) { showToast('公開版セーブが 見つからないよ'); return; }
         const data = JSON.parse(raw);
         if (!data || !Array.isArray(data.world) || data.world.length !== WORLD_H ||
-            data.world.some(row => !Array.isArray(row) || row.length !== WORLD_W)) {
+            data.world.some(row => !Array.isArray(row) || (row.length !== OLD_WORLD_W && row.length !== WORLD_W))) {
           showToast('公開版セーブを 読めなかったよ');
           return;
         }
