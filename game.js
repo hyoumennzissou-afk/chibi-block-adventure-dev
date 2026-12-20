@@ -496,6 +496,7 @@
   let villageJustInstalled = false;
   let saveDirty = false;
   let saveTimer = null;
+  let saveSuspendedForDevCopy = false;
 
   let activeCraftTab = 'hand';
 
@@ -1278,6 +1279,9 @@
   // Save / Load
   // =========================================================
   function saveGame(showMsg = false) {
+    // During the dev save copy, pagehide/beforeunload/autosave must not
+    // overwrite the just-copied production save with the old dev world.
+    if (saveSuspendedForDevCopy) return false;
     if (!Array.isArray(world) || world.length !== WORLD_H) return false;
     try {
       const data = {
@@ -3015,11 +3019,17 @@
           return;
         }
         const currentDev = localStorage.getItem(SAVE_KEY);
+        // Stop every save path before replacing the dev slot. Reloading
+        // fires pagehide/beforeunload, which would otherwise save the
+        // old in-memory dev world back over the copied production save.
+        saveSuspendedForDevCopy = true;
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
         if (currentDev) localStorage.setItem(SAVE_KEY + '_backup_before_copy', currentDev);
         localStorage.setItem(SAVE_KEY, raw);
         showToast('開発版へ コピーしたよ！');
         setTimeout(() => window.location.reload(), 450);
       } catch (_) {
+        saveSuspendedForDevCopy = false;
         showToast('コピー できなかったよ');
       }
     });
