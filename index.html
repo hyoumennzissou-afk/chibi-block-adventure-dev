@@ -13,7 +13,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
@@ -117,6 +117,13 @@
       </div>
       <button class="setting-btn" id="menuHomeBtn">🏠 おうちへ もどる</button>
       <button class="setting-btn" id="menuSaveBtn">💾 いま ほぞんする</button>
+      <button class="setting-btn" id="menuExportBtn">📋 セーブをコピーする（おとな用）</button>
+      <button class="setting-btn" id="menuImportBtn">📥 セーブをうつす（おとな用）</button>
+      <div class="save-transfer hidden" id="saveTransferBox">
+        <p class="save-transfer-help" id="saveTransferHelp"></p>
+        <textarea id="saveTransferText" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        <button class="setting-btn hidden" id="confirmImportBtn">このセーブで上書きする</button>
+      </div>
       <!-- DEV ONLY: remove this button and its confirm row before production release. -->
       <button class="setting-btn" id="devCopyProductionSaveBtn">🧪 公開版セーブを開発版へコピー（おとな用）</button>
       <div class="confirm-row" id="confirmDevCopyRow">
@@ -132,6 +139,6 @@
   </div>
 </div>
 
-<script src="game.js?v=6"></script>
+<script src="game.js?v=7"></script>
 </body>
 </html>

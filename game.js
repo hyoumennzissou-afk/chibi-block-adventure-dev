@@ -1503,6 +1503,91 @@
     }
   }
 
+
+  // Adult-only save transfer between Safari and the Home Screen app, whose
+  // localStorage areas can differ on iPhone. The world is run-length encoded
+  // so the copied code stays much smaller than the raw JSON save. Current
+  // 270-wide saves and older 180-wide saves are both accepted on import;
+  // loadGame() performs the usual village/eastern-expansion migration.
+  function transferChecksum(text) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h.toString(36);
+  }
+  function encodeSaveTransfer() {
+    if (!saveGame(false)) return null;
+    let data;
+    try { data = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (_) { return null; }
+    if (!data || !Array.isArray(data.world) || data.world.length !== WORLD_H ||
+        data.world.some(row => !Array.isArray(row) || row.length !== WORLD_W)) return null;
+    const flat = [];
+    data.world.forEach(row => row.forEach(v => flat.push(v)));
+    const rle = [];
+    for (let i = 0; i < flat.length;) {
+      const v = flat[i]; let n = 1;
+      while (i + n < flat.length && flat[i + n] === v) n++;
+      rle.push(v, n); i += n;
+    }
+    const payload = Object.assign({}, data, { world: undefined, rle, w: WORLD_W, h: WORLD_H });
+    const body = btoa(unescape(encodeURIComponent(JSON.stringify(payload))))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return 'CBA1.' + body + '.' + transferChecksum(body);
+  }
+  function decodeSaveTransfer(code) {
+    const parts = String(code || '').trim().split('.');
+    if (parts.length !== 3 || parts[0] !== 'CBA1' || transferChecksum(parts[1]) !== parts[2]) return null;
+    try {
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const payload = JSON.parse(decodeURIComponent(escape(atob(b64))));
+      if (!payload || (payload.w !== OLD_WORLD_W && payload.w !== WORLD_W) ||
+          payload.h !== WORLD_H || !Array.isArray(payload.rle) || payload.rle.length % 2 !== 0) return null;
+      const flat = [];
+      for (let i = 0; i < payload.rle.length; i += 2) {
+        const v = payload.rle[i], n = payload.rle[i + 1];
+        if (!Number.isInteger(v) || v < 0 || v > 36 || !Number.isInteger(n) || n < 1 ||
+            flat.length + n > payload.w * WORLD_H) return null;
+        for (let j = 0; j < n; j++) flat.push(v);
+      }
+      if (flat.length !== payload.w * WORLD_H) return null;
+      const worldRows = [];
+      for (let y = 0; y < WORLD_H; y++) worldRows.push(flat.slice(y * payload.w, (y + 1) * payload.w));
+      const data = Object.assign({}, payload, { world: worldRows, worldWidth: payload.w });
+      delete data.rle; delete data.w; delete data.h;
+      return JSON.stringify(data);
+    } catch (_) { return null; }
+  }
+  function importSaveTransfer(code) {
+    const raw = decodeSaveTransfer(code);
+    if (!raw) return false;
+    try {
+      const current = localStorage.getItem(SAVE_KEY);
+      if (current) localStorage.setItem(SAVE_KEY + '_before_import', current);
+      localStorage.setItem(SAVE_KEY, raw);
+      if (!loadGame()) {
+        if (current) {
+          localStorage.setItem(SAVE_KEY, current);
+          loadGame();
+        } else {
+          localStorage.removeItem(SAVE_KEY);
+        }
+        return false;
+      }
+      // Persist any migration (village/eastern expansion/vault seal) now,
+      // so the imported entrance does not depend on a later autosave.
+      saveGame(false);
+      updateHudStats(); renderHotbar();
+      document.getElementById('soundBtn').textContent = soundOn ? '🔊' : '🔇';
+      document.getElementById('timeToggleBtn').textContent = isNight() ? '🌙' : '☀️';
+      cam.x = Math.max(0, player.x + player.w / 2 - (viewW / zoom) / 2);
+      cam.y = Math.max(0, player.y + player.h / 2 - (viewH / zoom) / 2 - 14);
+      document.querySelectorAll('#charPicker .char-choice').forEach(b => b.classList.toggle('selected', Number(b.dataset.skin) === skinIndex));
+      return true;
+    } catch (_) { return false; }
+  }
+
   function scheduleSave(delay = 350) {
     saveDirty = true;
     if (saveTimer) clearTimeout(saveTimer);
@@ -3200,6 +3285,42 @@
   });
   document.getElementById('menuSaveBtn').addEventListener('click', () => { ensureAudio(); SFX.tap(); saveGame(true); });
 
+  const saveTransferBox = document.getElementById('saveTransferBox');
+  const saveTransferHelp = document.getElementById('saveTransferHelp');
+  const saveTransferText = document.getElementById('saveTransferText');
+  const confirmImportBtn = document.getElementById('confirmImportBtn');
+  document.getElementById('menuExportBtn').addEventListener('click', async () => {
+    ensureAudio(); SFX.tap();
+    const code = encodeSaveTransfer();
+    saveTransferBox.classList.remove('hidden');
+    confirmImportBtn.classList.add('hidden');
+    if (!code) { saveTransferHelp.textContent = 'セーブをコピーできませんでした。'; saveTransferText.value = ''; return; }
+    saveTransferText.value = code;
+    saveTransferText.readOnly = true;
+    saveTransferHelp.textContent = 'この長いコードをコピーして、移したい方（Safari／ホーム画面アイコン）の「セーブをうつす」に貼り付けてください。';
+    saveTransferText.focus(); saveTransferText.select();
+    try { await navigator.clipboard.writeText(code); showToast('セーブをコピーしたよ！ 📋'); }
+    catch (_) { showToast('コードを長押しでコピーしてね'); }
+  });
+  document.getElementById('menuImportBtn').addEventListener('click', () => {
+    ensureAudio(); SFX.tap();
+    saveTransferBox.classList.remove('hidden');
+    confirmImportBtn.classList.remove('hidden');
+    saveTransferText.readOnly = false;
+    saveTransferText.value = '';
+    saveTransferHelp.textContent = 'コピーしたセーブコードを貼り付けて、下のボタンを押してください。今のセーブは上書きされます（直前のセーブは端末内に控えを残します）。';
+    saveTransferText.focus();
+  });
+  confirmImportBtn.addEventListener('click', () => {
+    if (importSaveTransfer(saveTransferText.value)) {
+      SFX.chest(); showToast('セーブをうつしたよ！ 📥');
+      saveTransferBox.classList.add('hidden');
+      gamePaused = false; document.getElementById('menuOverlay').classList.add('hidden');
+    } else {
+      showToast('コードが読めなかったよ');
+    }
+  });
+
   // DEV ONLY START: copy the production save into the dev save slot.
   // The production key is only read, never written. Remove this whole
   // block (and the matching index.html button) before production release.
@@ -3270,7 +3391,7 @@
   if (typeof location !== 'undefined' && /[?&]devtest=1\b/.test(location.search || '')) {
     window.__CHIBI_DEV_TEST__ = {
       T, SAVE_KEY, PRODUCTION_SAVE_KEY,
-      loadGame, saveGame, generateWorld, update, updateVillagers, villagerTalk, canMineTile, canInteractWithTreasureVault,
+      loadGame, saveGame, encodeSaveTransfer, decodeSaveTransfer, importSaveTransfer, generateWorld, update, updateVillagers, villagerTalk, canMineTile, canInteractWithTreasureVault,
       doSwordSwing, isNight,
       get world() { return world; },
       get village() { return village; },
