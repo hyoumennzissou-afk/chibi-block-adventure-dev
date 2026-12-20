@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex,nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ちびブロックぼうけん 開発版">
+<meta name="theme-color" content="#6ec6ff">
+<title>ちびブロックぼうけん 開発版</title>
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="hud">
+  <!-- Top HUD -->
+  <div class="top-bar">
+    <div class="status-group">
+      <div class="hearts-row" id="heartsRow"></div>
+      <div class="badges-row">
+        <div class="badge" title="ほうせき・きん">💎 <span id="gemCount">0</span></div>
+        <div class="badge" title="たからばこ">🎁 <span id="chestCount">0</span>/<span id="chestTotal">0</span></div>
+        <div class="badge" id="armBadge" title="ぼうぎょ">🛡️ 0</div>
+        <div class="badge" id="wingBadge" style="display:none;background:#e8f4ff;">🪽 そらOK</div>
+        <div class="badge" id="bossBadge" style="display:none;background:#fff3c4;">👑 クリア!</div>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button class="icon-btn" id="craftToggleBtn" aria-label="つくる" title="つくる">🔨</button>
+      <button class="icon-btn" id="timeToggleBtn" aria-label="ひるよる" title="ひる・よる">☀️</button>
+      <button class="icon-btn" id="homeBtn" aria-label="おうち" title="おうちへもどる">🏠</button>
+      <button class="icon-btn" id="soundBtn" aria-label="おと" title="おと">🔊</button>
+      <button class="icon-btn" id="menuBtn" aria-label="せってい" title="せってい">⚙️</button>
+    </div>
+  </div>
+
+  <!-- Left Touch Controls -->
+  <div class="controls-left" id="controlsLeft">
+    <button class="ctrl-btn" id="btnLeft" aria-label="ひだり">◀</button>
+    <button class="ctrl-btn" id="btnRight" aria-label="みぎ">▶</button>
+  </div>
+
+  <!-- Right Touch Controls -->
+  <div class="controls-right" id="controlsRight">
+    <button class="ctrl-btn atk-btn" id="btnAtk" aria-label="たたかう">⚔️</button>
+    <button class="ctrl-btn jump-btn" id="btnJump" aria-label="ジャンプ">▲</button>
+  </div>
+
+  <!-- Bottom Hotbar -->
+  <div class="hotbar-wrap">
+    <div class="hotbar" id="hotbar"></div>
+  </div>
+</div>
+
+<!-- Friendly Boss Bar -->
+<div id="bossBar">
+  <div class="boss-name">👑 キングスライム</div>
+  <div class="boss-track"><div class="boss-fill" id="bossFill"></div></div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- Title Overlay -->
+<div class="overlay" id="titleOverlay">
+  <div class="title-card">
+    <h1 class="game-title">ちびブロックぼうけん</h1>
+    <p class="game-subtitle">ほって・とかして・つくって ぼうけんしよう！</p>
+    <div class="char-picker" id="charPicker">
+      <button class="char-choice selected" data-skin="0" aria-label="あか"><span class="color-dot" style="background:#ff5e78;"></span></button>
+      <button class="char-choice" data-skin="1" aria-label="あお"><span class="color-dot" style="background:#38a8ff;"></span></button>
+      <button class="char-choice" data-skin="2" aria-label="みどり"><span class="color-dot" style="background:#42c86a;"></span></button>
+      <button class="char-choice" data-skin="3" aria-label="きいろ"><span class="color-dot" style="background:#ffb703;"></span></button>
+    </div>
+    <button class="big-play-btn" id="startBtn">あそぶ！</button>
+    <div class="title-hint">地面を トントン／ながおし で ほれるよ！<br>iPhoneは よこむき が おすすめ📱</div>
+  </div>
+</div>
+
+<!-- Rich Crafting Modal (Crafting Stations) -->
+<div class="overlay hidden" id="craftOverlay">
+  <div class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">🔨 つくる（クラフト）</h2>
+      <button class="close-btn" id="closeCraftBtn" aria-label="とじる">✕</button>
+    </div>
+    <div class="craft-tabs" id="craftTabs"></div>
+    <div class="mat-bar" id="matBar"></div>
+    <div class="station-banner" id="stationBanner"></div>
+    <div class="panel-body" id="recipeList"></div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="overlay hidden" id="menuOverlay">
+  <div class="panel" style="max-width:390px;">
+    <div class="panel-header">
+      <h2 class="panel-title">⚙️ せってい</h2>
+      <button class="close-btn" id="closeMenuBtn" aria-label="とじる">✕</button>
+    </div>
+    <div class="panel-body settings-body">
+      <div class="tip-box">
+        ⛏️ <b>ほる</b>：ブロックを ながおし（トントンでも OK！）<br>
+        🧱 <b>おく</b>：ブロックを えらんで そらをタップ<br>
+        🪚 <b>かまど・かなとこ</b>：🔨ボタンで じゅんばんに つくろう！<br>
+        💖 <b>ハートクリスタル</b>：ちかに ある ピンクのハート<br>
+        ⭐ <b>ながれぼし</b>：よるの そらから おちてくるよ！<br>
+        🏕️ <b>キャンプファイヤー</b>：そばにいると かいふく！
+      </div>
+      <button class="setting-btn" id="menuHomeBtn">🏠 おうちへ もどる</button>
+      <button class="setting-btn" id="menuSaveBtn">💾 いま ほぞんする</button>
+      <!-- DEV ONLY: remove this button and its confirm row before production release. -->
+      <button class="setting-btn" id="devCopyProductionSaveBtn">🧪 公開版セーブを開発版へコピー（おとな用）</button>
+      <div class="confirm-row" id="confirmDevCopyRow">
+        <button class="setting-btn danger" id="confirmDevCopyYes">開発版セーブを上書きしてコピー</button>
+        <button class="setting-btn" id="confirmDevCopyNo">やめる</button>
+      </div>
+      <button class="setting-btn danger" id="menuResetAskBtn">🌱 あたらしい せかいで あそぶ</button>
+      <div class="confirm-row" id="confirmResetRow">
+        <button class="setting-btn danger" id="confirmResetYes">ほんとうに つくる</button>
+        <button class="setting-btn" id="confirmResetNo">やめる</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="game.js?v=3"></script>
+</body>
+</html>
