@@ -495,6 +495,7 @@
   let village = null;
   let villagePending = false;
   let villageJustInstalled = false;
+  let treasureVaultVersion = 0;
   let saveDirty = false;
   let saveTimer = null;
   let saveSuspendedForDevCopy = false;
@@ -596,6 +597,34 @@
     if (x < 219) return lerp(15, 24, (x - 208) / 11);          // down to temple plateau
     if (x < 249) return 24;                                    // temple ruins plateau
     return lerp(24, 28, (x - 249) / 20);
+  }
+
+  const TREASURE_VAULT = { x0: 260, y0: 62, x1: 267, y1: 73 };
+  function sealTreasureVault() {
+    if (!Array.isArray(world) || world.length !== WORLD_H) return;
+    const set = (x, y) => { if (x >= 0 && x < WORLD_W && y >= 0 && y < WORLD_H) world[y][x] = T.GOLD_BLOCK; };
+    // Two-block-thick gold shell on every side. Gold needs an iron pick
+    // (minPick 2), so the starting pick cannot open or bypass it.
+    for (let x = 258; x <= 269; x++) for (const y of [60, 61, 74, 75]) set(x, y);
+    for (let y = 60; y <= 75; y++) for (const x of [258, 259, 268, 269]) set(x, y);
+    treasureVaultVersion = 1;
+  }
+  function canInteractWithTreasureVault(tx, ty) {
+    const insideTarget = tx >= TREASURE_VAULT.x0 && tx <= TREASURE_VAULT.x1 &&
+      ty >= TREASURE_VAULT.y0 && ty <= TREASURE_VAULT.y1;
+    if (!insideTarget || upgrades.pick >= 2) return true;
+    const pc = playerCenter();
+    const playerInside = pc.x >= TREASURE_VAULT.x0 * TILE_SIZE && pc.x < (TREASURE_VAULT.x1 + 1) * TILE_SIZE &&
+      pc.y >= TREASURE_VAULT.y0 * TILE_SIZE && pc.y < (TREASURE_VAULT.y1 + 1) * TILE_SIZE;
+    if (playerInside) return true;
+    // Reach is 6.2 tiles, so without this guard a chest could be tapped
+    // through the gold shell from above, below or beside the vault.
+    if (worldTime - lastPickHintTime > 0.9) {
+      lastPickHintTime = worldTime;
+      playTone(920, 0.08, 'triangle', 0.07, 680);
+      showToast('てつのツルハシで あけられるよ！ ⛏️');
+    }
+    return false;
   }
 
   function generateEasternExpansion() {
@@ -723,15 +752,14 @@
     for (const [x, y, tile] of [[241, 64, T.EMERALD_ORE], [241, 68, T.RUBY_ORE], [248, 72, T.DIAMOND_ORE], [253, 72, T.RUBY_ORE], [256, 72, T.DIAMOND_ORE]]) set(x, y, tile);
     set(257, 63, T.CRYSTAL);
 
-    // Secret treasure room behind the x=258 wall. Digging through the
-    // crystal-marked stone brick reveals it; no new block type is needed.
-    room(259, 62, 267, 73);
-    for (let y = 62; y <= 73; y++) set(258, y, T.STONE_BRICK);
-    set(258, 64, T.EMERALD_ORE);
-    rect(260, 73, 266, 73, T.GOLD_BLOCK);
+    // Secret treasure vault behind a two-block-thick gold shell.
+    // Gold requires an iron pick, so the starting pick cannot enter.
+    room(260, 62, 267, 73);
+    rect(260, 73, 267, 73, T.GOLD_BLOCK);
     set(261, 72, T.CHEST); set(263, 72, T.LIFE_CRYSTAL); set(265, 72, T.CHEST);
     set(260, 71, T.TORCH); set(266, 71, T.TORCH); set(263, 63, T.CRYSTAL);
-    set(259, 72, T.CRYSTAL); set(267, 72, T.MUSHROOM);
+    set(260, 72, T.CRYSTAL); set(267, 72, T.MUSHROOM);
+    sealTreasureVault();
   }
 
   function generateWorld() {
@@ -1460,7 +1488,7 @@
           right: village.right,
           houses: village.houses
         } : null,
-        villagePending
+        villagePending, treasureVaultVersion
       };
       const raw = JSON.stringify(data);
       localStorage.setItem(SAVE_KEY, raw);
@@ -1537,6 +1565,8 @@
       dayNightManual = data.dayNightManual === 'day' || data.dayNightManual === 'night' ? data.dayNightManual : null;
       soundOn = data.soundOn !== false;
       villageJustInstalled = false;
+      treasureVaultVersion = Number.isFinite(data.treasureVaultVersion) ? Math.floor(data.treasureVaultVersion) : 0;
+      if (treasureVaultVersion < 1) sealTreasureVault();
       if (data.village) {
         village = sanitizeVillage(data.village);
         // A present-but-invalid village record means "do not rebuild":
@@ -1697,7 +1727,7 @@
   function tryPlaceBlock(tx, ty) {
     const def = ITEM_DEFS[selectedItem];
     if (!def || def.type !== 'block' || (inv[selectedItem] || 0) <= 0) return false;
-    if (tx < 1 || tx >= WORLD_W - 1 || ty < 1 || ty >= WORLD_H - 1 || !inReach(tx, ty)) return false;
+    if (tx < 1 || tx >= WORLD_W - 1 || ty < 1 || ty >= WORLD_H - 1 || !inReach(tx, ty) || !canInteractWithTreasureVault(tx, ty)) return false;
 
     const existing = getTile(tx, ty);
     if (existing !== T.AIR && existing !== T.WATER && existing !== T.FLOWER) return false;
@@ -1875,7 +1905,7 @@
       // Hold still mines, quick tap could open—keep digging seamless; use 🔨 button for crafting
     }
 
-    if (id === T.CHEST && inReach(tx, ty)) { openChest(tx, ty); return; }
+    if (id === T.CHEST && inReach(tx, ty) && canInteractWithTreasureVault(tx, ty)) { openChest(tx, ty); return; }
 
     for (const v of villagers) {
       const tapped = wx >= v.x - 8 && wx <= v.x + v.w + 8 && wy >= v.y - 10 && wy <= v.y + v.h + 4;
@@ -1931,7 +1961,7 @@
     if (!mining.active || e.pointerId !== mining.pointerId) return;
     if (tx !== mining.tx || ty !== mining.ty) {
       const id = getTile(tx, ty);
-      if (id !== T.AIR && id !== T.WATER && id !== T.BEDROCK && inReach(tx, ty) && canMineTile(id, false)) {
+      if (id !== T.AIR && id !== T.WATER && id !== T.BEDROCK && inReach(tx, ty) && canInteractWithTreasureVault(tx, ty) && canMineTile(id, false)) {
         mining.tx = tx; mining.ty = ty; mining.progress = 0.15;
       }
     }
@@ -2147,7 +2177,7 @@
     // Mining hold or gentle decay (fixes short-tap frustration!)
     if (mining.active && mining.tx >= 0) {
       const id = getTile(mining.tx, mining.ty);
-      if (id === T.AIR || id === T.WATER || id === T.BEDROCK || !inReach(mining.tx, mining.ty) || !canMineTile(id, false)) {
+      if (id === T.AIR || id === T.WATER || id === T.BEDROCK || !inReach(mining.tx, mining.ty) || !canInteractWithTreasureVault(mining.tx, mining.ty) || !canMineTile(id, false)) {
         mining.progress = 0;
       } else {
         const pickMult = [1, 1.0, 1.45, 1.9, 2.5, 3.2][upgrades.pick] || 1.0;
@@ -3240,12 +3270,12 @@
   if (typeof location !== 'undefined' && /[?&]devtest=1\b/.test(location.search || '')) {
     window.__CHIBI_DEV_TEST__ = {
       T, SAVE_KEY, PRODUCTION_SAVE_KEY,
-      loadGame, saveGame, generateWorld, update, updateVillagers, villagerTalk,
+      loadGame, saveGame, generateWorld, update, updateVillagers, villagerTalk, canMineTile, canInteractWithTreasureVault,
       doSwordSwing, isNight,
       get world() { return world; },
       get village() { return village; },
       get villagePending() { return villagePending; },
-      get villagers() { return villagers; },
+      get villagers() { return villagers; }, get treasureVaultVersion() { return treasureVaultVersion; },
       get entities() { return entities; },
       get player() { return player; },
       get inv() { return inv; },
