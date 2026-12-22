@@ -13,7 +13,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 
@@ -66,7 +66,7 @@
   <div class="boss-track"><div class="boss-fill" id="bossFill"></div></div>
 </div>
 
-<!-- Toast -->
+<div id="saveWarning" class="save-warning hidden" role="alert"></div><!-- Toast -->
 <div id="toast"></div>
 
 <!-- Title Overlay -->
@@ -122,9 +122,9 @@
       <div class="save-transfer hidden" id="saveTransferBox">
         <p class="save-transfer-help" id="saveTransferHelp"></p>
         <textarea id="saveTransferText" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
-        <button class="setting-btn hidden" id="confirmImportBtn">このセーブで上書きする</button>
+        <button class="setting-btn" id="previewImportBtn">取り込む内容を確認</button><p class="save-preview hidden" id="importPreview"></p><button class="setting-btn danger hidden adult-hold" id="confirmImportBtn">大人専用：3秒長押しで上書き</button>
       </div>
-      <!-- DEV ONLY: remove this button and its confirm row before production release. -->
+      <button class="setting-btn" id="menuRestoreBtn">ひとつまえのセーブにもどす（おとな用）</button><div id="restoreBox" class="save-transfer hidden"><p>戻すセーブを選び、3秒長押ししてください。</p><div id="restoreList" class="restore-list"></div></div><!-- DEV ONLY: remove this button and its confirm row before production release. -->
       <button class="setting-btn" id="devCopyProductionSaveBtn">🧪 公開版セーブを開発版へコピー（おとな用）</button>
       <div class="confirm-row" id="confirmDevCopyRow">
         <button class="setting-btn danger" id="confirmDevCopyYes">開発版セーブを上書きしてコピー</button>
@@ -132,13 +132,13 @@
       </div>
       <button class="setting-btn danger" id="menuResetAskBtn">🌱 あたらしい せかいで あそぶ</button>
       <div class="confirm-row" id="confirmResetRow">
-        <button class="setting-btn danger" id="confirmResetYes">ほんとうに つくる</button>
+        <button class="setting-btn danger adult-hold" id="confirmResetYes">大人専用：3秒長押しで新しい世界にする</button>
         <button class="setting-btn" id="confirmResetNo">やめる</button>
       </div>
     </div>
   </div>
 </div>
 
-<script src="game.js?v=7"></script>
+<script src="game.js?v=11"></script>
 </body>
 </html>
