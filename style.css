@@ -741,7 +741,7 @@ html, body {
 .save-preview { white-space: pre-line; background: #fff5d5; padding: 9px; border-radius: 10px; font-size: 13px; }
 .save-preview.hidden, .save-warning.hidden, #restoreBox.hidden { display:none; }
 .restore-list { display:flex; flex-direction:column; gap:8px; }
-.adult-hold { touch-action: pan-y; -webkit-touch-callout: none; }
+.adult-hold { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .adult-hold.holding { background:#ffc9a5; outline: 3px solid #a63c22; }
 .save-warning { position:fixed; top:calc(var(--safe-top) + 4px); left:calc(var(--safe-left) + 4px); right:calc(var(--safe-right) + 4px); z-index:90; padding:8px; background:#fff0c8; color:#872000; border:2px solid #c74422; border-radius:8px; font-size:13px; font-weight:bold; text-align:center; pointer-events:none; }
 .settings-body { min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }

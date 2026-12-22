@@ -3367,13 +3367,14 @@ const cancel = () => { if (timer) clearTimeout(timer); timer = null; pointer = n
 button.addEventListener('pointerdown', e => {
 if (pointer !== null || e.button > 0) return;
 e.preventDefault(); pointer = e.pointerId; originX = e.clientX; originY = e.clientY;
+try { button.setPointerCapture(e.pointerId); } catch (_) {}
 button.classList.add('holding');
 timer = setTimeout(() => { timer = null; pointer = null; button.classList.remove('holding'); callback(); }, 3000);
 });
 button.addEventListener('pointermove', e => {
-if (pointer === e.pointerId && Math.hypot(e.clientX-originX,e.clientY-originY) > 18) cancel();
+if (pointer === e.pointerId && Math.hypot(e.clientX-originX,e.clientY-originY) > 40) cancel();
 });
-['pointerup','pointercancel','pointerleave','lostpointercapture'].forEach(name => button.addEventListener(name,cancel));
+['pointerup','pointercancel'].forEach(name => button.addEventListener(name,cancel));
 button.addEventListener('click', e => e.preventDefault());
 button.addEventListener('contextmenu', e => e.preventDefault());
 }
